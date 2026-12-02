@@ -868,7 +868,7 @@
   <h1>OKC Parking and Landscaping Requirements Calculator</h1>
   <p class="calculator-subtitle">Version 3.4 | November 3, 2026 | For Oklahoma City’s Draft Code Update</p>
 
-  <section class="card" aria-label="Project land uses">
+  <section class="card" aria-label="Project buildings">
     <div class="project-mode" role="radiogroup" aria-label="Parking area project type">
       <label><input type="radio" name="parkingProject" value="new" checked><span>New Parking Area</span></label>
       <label title="Add to, reconstruct, or modify an existing parking area or its associated building."><input type="radio" name="parkingProject" value="reconstruction"><span>Existing Parking Area</span></label>
@@ -894,10 +894,12 @@
         <option value="DD-CB">DD-CB</option>
         <option value="DD-DT">DD-DT</option>
         <option value="DD-BC">DD-BC</option>
+        <option value="DD-Legacy" data-selected-label="Downtown — Legacy">Legacy</option>
       </optgroup>
       <optgroup label="URBAN HIGH">
         <option value="UH-MX">UH-MX</option>
         <option value="UH-MD">UH-MD</option>
+        <option value="UH-Legacy" data-selected-label="Urban High — Legacy">Legacy</option>
       </optgroup>
       <optgroup label="URBAN MEDIUM">
         <option value="UM-SD">UM-SD</option>
@@ -907,6 +909,7 @@
         <option value="UM-MX">UM-MX</option>
         <option value="UM-HP">UM-HP</option>
         <option value="UM-LI">UM-LI</option>
+        <option value="UM-Legacy" data-selected-label="Urban Medium — Legacy">Legacy</option>
       </optgroup>
       <optgroup label="URBAN LOW">
         <option value="UL-SD">UL-SD</option>
@@ -917,6 +920,7 @@
         <option value="UL-LI">UL-LI</option>
         <option value="UL-HI">UL-HI</option>
         <option value="UL-EM">UL-EM</option>
+        <option value="UL-Legacy" data-selected-label="Urban Low — Legacy">Legacy</option>
       </optgroup>
       <optgroup label="RURAL">
         <option value="RL-AA">RL-AA</option>
@@ -924,12 +928,14 @@
         <option value="RL-SD">RL-SD</option>
         <option value="RL-MC">RL-MC</option>
         <option value="RL-LI">RL-LI</option>
+        <option value="RL-Legacy" data-selected-label="Rural — Legacy">Legacy</option>
       </optgroup>
     </select>
     <span id="lutaInfo" class="info"></span>
   </div>
 
     <div class="component" id="primaryComponent">
+      <div class="component-header"><h3>Building 1</h3></div>
   <div class="input-row">
     <label for="landUse">Land use</label>
     <select id="landUse">
@@ -1231,7 +1237,7 @@
     </div>
 
     <div id="extraComponents"></div>
-    <button type="button" id="addUseButton" class="secondary-button">Add Another Use (Optional)</button>
+    <button type="button" id="addUseButton" class="secondary-button">Add New Building</button>
 
     <div>
       <button type="button" id="calculateButton">Calculate</button>
@@ -1285,7 +1291,7 @@
           <table class="reference-table">
             <thead>
               <tr>
-                <th scope="col">Combined Nonresidential GFA</th>
+                <th scope="col">Nonresidential GFA per Building</th>
                 <th scope="col" class="numeric">Downtown / Urban High</th>
                 <th scope="col" class="numeric">Urban Medium</th>
                 <th scope="col" class="numeric">Urban Low / Rural</th>
@@ -2203,9 +2209,12 @@
       "Military Installation": 6,
       "Mining and Processing": 4,
       "Museums": 4,
-      "Neighborhood Business": 4,
+      "Neighborhood Business": 8,
       "Neighborhood Park": 4,
-      "Neighborhood Shopping Center": 4,
+      "Neighborhood Shopping Center": [
+        { max: 14999, label: "Under 15,000 sq. ft.", rate: 8 },
+        { max: 40000, label: "15,000–40,000 sq. ft.", rate: 6 }
+      ],
       "Offices": 4,
       "Outdoor Swap Meet": 4,
       "Participant Recreation, Indoor or Outdoor": 10,
@@ -2252,12 +2261,25 @@
     ]);
     const MIXED_USES = new Set(["Live-Work Dwelling", "Mixed Use Dwelling"]);
     const RESIDENTIAL_THRESHOLD_RATE = 2;
+    function baseRateForArea(use, gfa) {
+      const rates = POLICY_BASE_RATES[use];
+      return Array.isArray(rates) ? rates.find(tier => gfa <= tier.max)?.rate : rates;
+    }
+
+    function baseRateSummary(use) {
+      const rates = POLICY_BASE_RATES[use];
+      return Array.isArray(rates) ? rates.map(tier => `${tier.rate} (${tier.label})`).join(" / ") : rates;
+    }
+
     const ZONE_GROUPS = {
+      "DD-Legacy": "Downtown",
       "DD-CB": "Downtown",
       "DD-DT": "Downtown",
       "DD-BC": "Downtown",
+      "UH-Legacy": "Urban High",
       "UH-MX": "Urban High",
       "UH-MD": "Urban High",
+      "UM-Legacy": "Urban Medium",
       "UM-SD": "Urban Medium",
       "UM-MD": "Urban Medium",
       "UM-O": "Urban Medium",
@@ -2265,6 +2287,7 @@
       "UM-MX": "Urban Medium",
       "UM-HP": "Urban Medium",
       "UM-LI": "Urban Medium",
+      "UL-Legacy": "Urban Low",
       "UL-SD": "Urban Low",
       "UL-MD": "Urban Low",
       "UL-O": "Urban Low",
@@ -2273,6 +2296,7 @@
       "UL-LI": "Urban Low",
       "UL-HI": "Urban Low",
       "UL-EM": "Urban Low",
+      "RL-Legacy": "Rural",
       "RL-AA": "Rural",
       "RL-RA": "Rural",
       "RL-SD": "Rural",
@@ -2671,7 +2695,7 @@
       select.insertAdjacentElement("afterend", picker);
       select._syncGroupedPicker = () => {
         const selected = select.options[select.selectedIndex];
-        fieldSummary.textContent = selected?.value ? selected.textContent : placeholder;
+        fieldSummary.textContent = selected?.value ? (selected.dataset.selectedLabel || selected.textContent) : placeholder;
       };
       picker.addEventListener("toggle", () => {
         if (!picker.open) return;
@@ -2751,12 +2775,12 @@
         type === "residential" ? "Residential threshold: 2.0 per dwelling" :
         type === "mixed" ? "Residential and nonresidential portions calculated separately" :
         type === "nonresidential" && POLICY_BASE_RATES[use] === null ? "Draft table rate not specified" :
-        type === "nonresidential" && use ? `Base ratio: ${POLICY_BASE_RATES[use] ?? "—"} per 1,000 sf` :
+        type === "nonresidential" && use ? `Base ratio: ${baseRateSummary(use) ?? "—"} per 1,000 sf` :
         isParking ? "Defaults to above threshold" : "";
       document.getElementById("mixedUseInfo").textContent = "";
       const selectedNonres = document.getElementById("mixedUseNonRes").value;
       if (type === "mixed" && selectedNonres) {
-        const rate = POLICY_BASE_RATES[selectedNonres];
+        const rate = baseRateSummary(selectedNonres);
         document.getElementById("mixedUseInfo").textContent = rate === null
           ? "Draft table rate not specified"
           : `Base ratio: ${rate} per 1,000 sf`;
@@ -2784,7 +2808,7 @@
       const header = document.createElement("div");
       header.className = "component-header";
       const title = document.createElement("h3");
-      title.textContent = `Use ${id}`;
+      title.textContent = `Building ${document.querySelectorAll(".extra-component").length + 2}`;
       const remove = document.createElement("button");
       remove.type = "button";
       remove.className = "danger-button";
@@ -2836,7 +2860,7 @@
         setVisible(duRow, type === "residential" && isSingleDwellingUse(useSelect.value));
         setVisible(gfaRow, type === "nonresidential" || type === "mixed");
         setVisible(mixedRow, type === "mixed");
-        const rate = POLICY_BASE_RATES[useSelect.value];
+        const rate = baseRateSummary(useSelect.value);
         useInfo.textContent =
           type === "residential" ? "2.0 per dwelling" :
           type === "mixed" ? "Residential and nonresidential portions calculated separately" :
@@ -2844,7 +2868,7 @@
           type === "nonresidential" && useSelect.value ? `${rate ?? "—"} per 1,000 sf` :
           type === "parking" ? "Defaults to above threshold" : "";
         mixedInfo.textContent = mixedSelect.value
-          ? POLICY_BASE_RATES[mixedSelect.value] === null ? "Draft table rate not specified" : `${POLICY_BASE_RATES[mixedSelect.value]} per 1,000 sf`
+          ? POLICY_BASE_RATES[mixedSelect.value] === null ? "Draft table rate not specified" : `${baseRateSummary(mixedSelect.value)} per 1,000 sf`
           : "";
         if (type !== "residential" && type !== "mixed") duRow.querySelector("input").value = "";
         if (type !== "nonresidential" && type !== "mixed") gfaRow.querySelector("input").value = "";
@@ -2887,7 +2911,7 @@
 
     function renumberExtraComponents() {
       Array.from(document.querySelectorAll(".extra-component")).forEach((component, index) => {
-        component.querySelector("h3").textContent = `Use ${index + 2}`;
+        component.querySelector("h3").textContent = `Building ${index + 2}`;
       });
     }
 
@@ -2907,6 +2931,7 @@
         });
       });
       components.forEach((component, i) => {
+        component.buildingNumber = i + 1;
         const root = i === 0 ? document.getElementById("primaryComponent") : document.querySelectorAll(".extra-component")[i - 1];
         component.sizes = Array.from(root.querySelectorAll(".dwelling-size-grid input"), input => nonnegativeInteger(input.value || "0"));
         if (["residential", "mixed"].includes(useType(component.use)) && !isSingleDwellingUse(component.use)) {
@@ -2935,7 +2960,7 @@
       return Number.isFinite(number) && number >= 0 ? number : undefined;
     }
 
-    function floorMultiplierRecord(gfa, luta) {
+    function floorMultiplierRecord(gfa) {
       return POLICY_MULTIPLIERS.find(record => gfa >= record.min) || POLICY_MULTIPLIERS[POLICY_MULTIPLIERS.length - 1];
     }
 
@@ -3041,8 +3066,9 @@
         `<tr><td>Residential uses</td><td>Per dwelling</td><td class="numeric">${displayRate(RESIDENTIAL_THRESHOLD_RATE)}</td></tr>`,
         ...Object.entries(POLICY_BASE_RATES)
           .sort(([a], [b]) => a.localeCompare(b))
-          .map(([use, rate]) =>
-            `<tr><td>${escapeHtml(use)}</td><td>Per 1,000 sq. ft.</td><td class="numeric">${rate === null ? "Not specified" : displayRate(rate)}</td></tr>`
+          .flatMap(([use, rates]) => Array.isArray(rates)
+            ? rates.map(tier => `<tr><td>${escapeHtml(use)} — ${tier.label}</td><td>Per 1,000 sq. ft.</td><td class="numeric">${displayRate(tier.rate)}</td></tr>`)
+            : `<tr><td>${escapeHtml(use)}</td><td>Per 1,000 sq. ft.</td><td class="numeric">${rates === null ? "Not specified" : displayRate(rates)}</td></tr>`
           )
       ];
       document.getElementById("baseRatioReferenceBody").innerHTML = baseRows.join("");
@@ -3091,16 +3117,6 @@
       const errors = [], ledger = [], totals = [], minimumTerms = [], reviews = [];
       let threshold = 0, rawMinimum = 0, residentialUnits = 0;
       const hasParkingPrincipal = components.some(component => component.use === "Parking Lot as a Principal Use");
-      // All nonresidential uses (including nonresidential mixed-use portions) share
-      // the size-based LUTA multiplier from the project's combined nonresidential GFA.
-      // Residential floor area is excluded; residential LUTA multipliers remain 1.000.
-      const nonResidentialComponents = components.filter(component =>
-        ["nonresidential", "mixed"].includes(useType(component.use))
-      );
-      const combinedNonResidentialGfa = nonResidentialComponents.reduce((sum, component) =>
-        sum + (positiveInteger(component.gfa) || 0), 0
-      );
-      const combinedNonResidentialRecord = floorMultiplierRecord(combinedNonResidentialGfa, luta);
       calculatedAduReview = false;
       if (!document.getElementById("landUse").value) errors.push("Select at least one land use.");
       if (!zone) errors.push("Select a LUTA or zoning district.");
@@ -3108,19 +3124,6 @@
       if (hasParkingPrincipal && components.length > 1) errors.push("Parking Lot as a Principal Use must be calculated by itself.");
       const exempt = ZONE_MINIMUM_RATES[zone] === 0;
       const minimumCitation = lutaCodeCitation({value:zone})[1];
-      if (nonResidentialComponents.length > 1 && combinedNonResidentialGfa > 0 && luta) {
-        const areas = nonResidentialComponents.map(component =>
-          (positiveInteger(component.gfa) || 0).toLocaleString() + " sq. ft."
-        ).join(" + ");
-        ledger.push(`<li class="calculation-step">
-          <div class="calculation-title">Shared Nonresidential LUTA Multiplier</div>
-          <div class="calculation-explanation">
-            Combined gross floor area: ${areas} = <strong>${combinedNonResidentialGfa.toLocaleString()} sq. ft.</strong>
-            <div>Project size bracket: ${escapeHtml(combinedNonResidentialRecord.label)}.</div>
-            <div>${escapeHtml(luta)}: <strong>${displayMultiplier(combinedNonResidentialRecord.values[luta])} LUTA multiplier</strong> applied to every nonresidential use. Residential uses retain a 1.000 multiplier.</div>
-          </div>
-        </li>`);
-      }
       components.forEach(component => {
         const type = useType(component.use), label = component.use;
         if (type === "parking") return;
@@ -3134,8 +3137,8 @@
           residentialUnits += du;
           const resThreshold = thresholdDwellings * RESIDENTIAL_THRESHOLD_RATE;
           threshold += resThreshold;
-          totals.push({label: type === "mixed" ? `${label} Residential` : label, value:resThreshold});
-          ledger.push(calculationStep(`Parking Threshold — ${label}${type === "mixed" ? " Residential" : ""}`,
+          totals.push({label: `Building ${component.buildingNumber} — ${label}${type === "mixed" ? " Residential" : ""}`, value:resThreshold});
+          ledger.push(calculationStep(`Parking Threshold — Building ${component.buildingNumber} — ${label}${type === "mixed" ? " Residential" : ""}`,
             [calculationFactor(`${thresholdDwellings} counted dwellings`, STATIC_CODE_CITATIONS.dwellingUnits[0]),
              calculationFactor("2 spaces per dwelling",landUseCodeCitation({value:label})[0]),
              calculationFactor("1.00 LUTA multiplier",lutaCodeCitation({value:zone})[0])], resThreshold,resThreshold));
@@ -3163,14 +3166,19 @@
           const gfa = positiveInteger(component.gfa);
           if (!use) { errors.push(`${label}: select the nonresidential use.`); return; }
           if (gfa === null) { errors.push(`${label}: enter gross floor area as a whole number greater than zero.`); return; }
-          const rate=POLICY_BASE_RATES[use], record=combinedNonResidentialRecord;
+          const rate = baseRateForArea(use, gfa);
+          if (rate === undefined && Array.isArray(POLICY_BASE_RATES[use])) {
+            errors.push(`Building ${component.buildingNumber}: the ${use} base ratio is defined only through 40,000 sq. ft. Review the land use for this building.`);
+            return;
+          }
+          const record = floorMultiplierRecord(gfa);
           if (rate == null || !record) { errors.push(`${use}: select a listed use and zoning district.`); return; }
           const multiplier=record.values[luta], raw=gfa/1000*rate*multiplier, rounded=Math.ceil(raw);
-          threshold += rounded; totals.push({label:use,value:rounded});
-          ledger.push(calculationStep(`Parking Threshold — ${use}`,
+          threshold += rounded; totals.push({label:`Building ${component.buildingNumber} — ${use}`,value:rounded});
+          ledger.push(calculationStep(`Parking Threshold — Building ${component.buildingNumber} — ${use}`,
             [calculationFactor(equationFraction(`${gfa.toLocaleString()} sq. ft.`,"1,000 sq. ft."),STATIC_CODE_CITATIONS.floorArea[0]),
              calculationFactor(`${rate} parking spaces`,landUseCodeCitation({value:use})[0]),
-             calculationFactor(`${displayNumber(multiplier)} LUTA multiplier`,lutaCodeCitation({value:zone})[0])],raw,rounded));
+             calculationFactor(`${displayNumber(multiplier)} LUTA multiplier (${record.label})`,lutaCodeCitation({value:zone})[0])],raw,rounded));
           if (use === "Use Not Otherwise Specified") reviews.push("Base ratio 2.0 applies unless the Planning Director determines a different listed use is substantially similar.");
         }
       });
