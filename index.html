@@ -2209,12 +2209,9 @@
       "Military Installation": 6,
       "Mining and Processing": 4,
       "Museums": 4,
-      "Neighborhood Business": 8,
+      "Neighborhood Business": 6,
       "Neighborhood Park": 4,
-      "Neighborhood Shopping Center": [
-        { max: 14999, label: "Under 15,000 sq. ft.", rate: 8 },
-        { max: 40000, label: "15,000–40,000 sq. ft.", rate: 6 }
-      ],
+      "Neighborhood Shopping Center": 6,
       "Offices": 4,
       "Outdoor Swap Meet": 4,
       "Participant Recreation, Indoor or Outdoor": 10,
@@ -2261,16 +2258,6 @@
     ]);
     const MIXED_USES = new Set(["Live-Work Dwelling", "Mixed Use Dwelling"]);
     const RESIDENTIAL_THRESHOLD_RATE = 2;
-    function baseRateForArea(use, gfa) {
-      const rates = POLICY_BASE_RATES[use];
-      return Array.isArray(rates) ? rates.find(tier => gfa <= tier.max)?.rate : rates;
-    }
-
-    function baseRateSummary(use) {
-      const rates = POLICY_BASE_RATES[use];
-      return Array.isArray(rates) ? rates.map(tier => `${tier.rate} (${tier.label})`).join(" / ") : rates;
-    }
-
     const ZONE_GROUPS = {
       "DD-Legacy": "Downtown",
       "DD-CB": "Downtown",
@@ -2775,12 +2762,12 @@
         type === "residential" ? "Residential threshold: 2.0 per dwelling" :
         type === "mixed" ? "Residential and nonresidential portions calculated separately" :
         type === "nonresidential" && POLICY_BASE_RATES[use] === null ? "Draft table rate not specified" :
-        type === "nonresidential" && use ? `Base ratio: ${baseRateSummary(use) ?? "—"} per 1,000 sf` :
+        type === "nonresidential" && use ? `Base ratio: ${POLICY_BASE_RATES[use] ?? "—"} per 1,000 sf` :
         isParking ? "Defaults to above threshold" : "";
       document.getElementById("mixedUseInfo").textContent = "";
       const selectedNonres = document.getElementById("mixedUseNonRes").value;
       if (type === "mixed" && selectedNonres) {
-        const rate = baseRateSummary(selectedNonres);
+        const rate = POLICY_BASE_RATES[selectedNonres];
         document.getElementById("mixedUseInfo").textContent = rate === null
           ? "Draft table rate not specified"
           : `Base ratio: ${rate} per 1,000 sf`;
@@ -2860,7 +2847,7 @@
         setVisible(duRow, type === "residential" && isSingleDwellingUse(useSelect.value));
         setVisible(gfaRow, type === "nonresidential" || type === "mixed");
         setVisible(mixedRow, type === "mixed");
-        const rate = baseRateSummary(useSelect.value);
+        const rate = POLICY_BASE_RATES[useSelect.value];
         useInfo.textContent =
           type === "residential" ? "2.0 per dwelling" :
           type === "mixed" ? "Residential and nonresidential portions calculated separately" :
@@ -2868,7 +2855,7 @@
           type === "nonresidential" && useSelect.value ? `${rate ?? "—"} per 1,000 sf` :
           type === "parking" ? "Defaults to above threshold" : "";
         mixedInfo.textContent = mixedSelect.value
-          ? POLICY_BASE_RATES[mixedSelect.value] === null ? "Draft table rate not specified" : `${baseRateSummary(mixedSelect.value)} per 1,000 sf`
+          ? POLICY_BASE_RATES[mixedSelect.value] === null ? "Draft table rate not specified" : `${POLICY_BASE_RATES[mixedSelect.value]} per 1,000 sf`
           : "";
         if (type !== "residential" && type !== "mixed") duRow.querySelector("input").value = "";
         if (type !== "nonresidential" && type !== "mixed") gfaRow.querySelector("input").value = "";
@@ -3066,9 +3053,8 @@
         `<tr><td>Residential uses</td><td>Per dwelling</td><td class="numeric">${displayRate(RESIDENTIAL_THRESHOLD_RATE)}</td></tr>`,
         ...Object.entries(POLICY_BASE_RATES)
           .sort(([a], [b]) => a.localeCompare(b))
-          .flatMap(([use, rates]) => Array.isArray(rates)
-            ? rates.map(tier => `<tr><td>${escapeHtml(use)} — ${tier.label}</td><td>Per 1,000 sq. ft.</td><td class="numeric">${displayRate(tier.rate)}</td></tr>`)
-            : `<tr><td>${escapeHtml(use)}</td><td>Per 1,000 sq. ft.</td><td class="numeric">${rates === null ? "Not specified" : displayRate(rates)}</td></tr>`
+          .map(([use, rate]) =>
+            `<tr><td>${escapeHtml(use)}</td><td>Per 1,000 sq. ft.</td><td class="numeric">${rate === null ? "Not specified" : displayRate(rate)}</td></tr>`
           )
       ];
       document.getElementById("baseRatioReferenceBody").innerHTML = baseRows.join("");
@@ -3166,11 +3152,7 @@
           const gfa = positiveInteger(component.gfa);
           if (!use) { errors.push(`${label}: select the nonresidential use.`); return; }
           if (gfa === null) { errors.push(`${label}: enter gross floor area as a whole number greater than zero.`); return; }
-          const rate = baseRateForArea(use, gfa);
-          if (rate === undefined && Array.isArray(POLICY_BASE_RATES[use])) {
-            errors.push(`Building ${component.buildingNumber}: the ${use} base ratio is defined only through 40,000 sq. ft. Review the land use for this building.`);
-            return;
-          }
+          const rate = POLICY_BASE_RATES[use];
           const record = floorMultiplierRecord(gfa);
           if (rate == null || !record) { errors.push(`${use}: select a listed use and zoning district.`); return; }
           const multiplier=record.values[luta], raw=gfa/1000*rate*multiplier, rounded=Math.ceil(raw);
